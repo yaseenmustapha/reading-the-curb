@@ -17,6 +17,33 @@ function crossStreet(node: string, street: string): string | null {
   return hit ? hit[2] : null;
 }
 
+const STRIP = 9;
+
+/**
+ * The covered stretch, drawn the same way as on the map: flat against the curb,
+ * with only the two road-side corners rounded.
+ *
+ * `edge` is the curb's position across the street, `inward` (1 or -1) points
+ * from the curb toward the middle of the road, and `a0` to `a1` is the stretch
+ * along the street.
+ */
+function stripPath(axis: 'vertical' | 'horizontal', edge: number, inward: number, a0: number, a1: number): string {
+  const inner = edge + inward * STRIP;
+  const r = STRIP * 0.5;
+  const turn = edge + inward * (STRIP - r);
+  // Written for a vertical street as (across, along), and flipped for a horizontal one.
+  const p = (across: number, along: number) => (axis === 'vertical' ? `${across} ${along}` : `${along} ${across}`);
+  return [
+    `M ${p(edge, a0)}`,
+    `L ${p(edge, a1)}`,
+    `L ${p(turn, a1)}`,
+    `Q ${p(inner, a1)} ${p(inner, a1 - r)}`,
+    `L ${p(inner, a0 + r)}`,
+    `Q ${p(inner, a0)} ${p(turn, a0)}`,
+    'Z',
+  ].join(' ');
+}
+
 /** A small picture of the block: which side is covered, and between which streets. */
 function BlockDiagram({ curb, state }: { curb: Curb; state: StreetState }) {
   const color = STATE_COLOR[state].fill;
@@ -51,14 +78,9 @@ function BlockDiagram({ curb, state }: { curb: Curb; state: StreetState }) {
         <text x={cx} y={H / 2} {...label} textAnchor="middle" transform={`rotate(-90 ${cx} ${H / 2})`} dominantBaseline="central">
           {curb.street}
         </text>
-        <line
-          x1={edgeX}
-          x2={edgeX}
-          y1={hiName ? top + cross / 2 + 5 : 8}
-          y2={loName ? bottom - cross / 2 - 5 : H - 8}
-          stroke={color}
-          strokeWidth={8}
-          strokeLinecap="round"
+        <path
+          d={stripPath('vertical', edgeX, far ? -1 : 1, hiName ? top + cross / 2 + 4 : 8, loName ? bottom - cross / 2 - 4 : H - 8)}
+          fill={color}
         />
         <text x={far ? edgeX + 14 : edgeX - 14} y={H / 2 - 2} fontSize={14} fontWeight={800} fill="#1b2330" textAnchor={far ? 'start' : 'end'}>
           {capital(curb.side)} side
@@ -97,14 +119,9 @@ function BlockDiagram({ curb, state }: { curb: Curb; state: StreetState }) {
       <text x={W / 2} y={cy + 4} {...label} textAnchor="middle">
         {curb.street}
       </text>
-      <line
-        x1={loName ? left + cross / 2 + 5 : 8}
-        x2={hiName ? right - cross / 2 - 5 : W - 8}
-        y1={edgeY}
-        y2={edgeY}
-        stroke={color}
-        strokeWidth={8}
-        strokeLinecap="round"
+      <path
+        d={stripPath('horizontal', edgeY, far ? 1 : -1, loName ? left + cross / 2 + 4 : 8, hiName ? right - cross / 2 - 4 : W - 8)}
+        fill={color}
       />
       <text x={W / 2} y={far ? edgeY - 26 : edgeY + 24} fontSize={14} fontWeight={800} fill="#1b2330" textAnchor="middle">
         {capital(curb.side)} side

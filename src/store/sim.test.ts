@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { curbById, WED } from '../data/scenario';
 import { at } from '../rules/engine';
+import { stageOf } from '../director/story';
 import { evalCurb, parkedStatus, useSim } from './sim';
 
 const wed = (h: number, m = 0) => at(WED, h, m);
@@ -11,7 +12,7 @@ function run(seconds: number) {
   for (let i = 0; i < seconds * 30; i++) sim().tick(1 / 30);
 }
 
-describe('story steps open in the state the brief describes', () => {
+describe('stage buttons open the prepared trip in the state the brief describes', () => {
   beforeEach(() => sim().restart());
 
   it('step 1: plan at 4:23 PM with curb A preselected and curb B explained', () => {
@@ -72,26 +73,67 @@ describe('story steps open in the state the brief describes', () => {
   });
 });
 
-describe('playing the story', () => {
-  it('runs start to finish and ends in the same state as jumping to the last step', () => {
+describe('the stage follows what the driver does', () => {
+  it('nothing moves until the driver taps', () => {
     sim().restart();
-    sim().play();
-    run(140);
-    const s = sim();
-    expect(s.ended).toBe(true);
-    expect(s.step).toBe(8);
-    expect(s.clock).toBe(wed(18, 13));
-    expect(s.phase).toBe('atDestination');
-    expect(s.parked).toMatchObject({ curb: 'C', at: wed(16, 43), leaveBy: wed(18, 43) });
-    expect(s.planned).toBe(90);
+    run(20);
+    expect(sim().phase).toBe('plan');
+    expect(sim().clock).toBe(wed(16, 23));
+    expect(stageOf(sim())).toMatchObject({ n: 1, title: 'Plan route' });
+  });
+
+  it('walks through all eight stages on the prepared path, driven only by taps', () => {
+    sim().restart();
+    sim().openDetails();
+    expect(stageOf(sim())).toMatchObject({ n: 2, title: 'Rule details' });
+    sim().closeDetails();
+
+    sim().start();
+    expect(stageOf(sim())).toMatchObject({ n: 3, title: 'Drive' });
+    run(30);
+    expect(stageOf(sim())).toMatchObject({ n: 4, title: 'Oak St: full' });
+
+    sim().noSpace();
+    expect(stageOf(sim()).n).toBe(4); // still about Oak St while re-routing
+    run(30);
+    expect(stageOf(sim())).toMatchObject({ n: 5, title: 'Elm St: short stay' });
+
+    sim().keepGoing();
+    run(30);
+    expect(stageOf(sim())).toMatchObject({ n: 6, title: 'Main St: park' });
+
+    sim().confirmParked();
+    run(5);
+    expect(stageOf(sim())).toMatchObject({ n: 7, title: 'Parked' });
+    sim().startWalk();
+    run(30);
+    expect(sim().phase).toBe('atDestination');
+    expect(stageOf(sim()).n).toBe(7);
+
+    sim().skipAhead();
+    run(10);
+    expect(sim().clock).toBe(wed(18, 13));
+    expect(stageOf(sim())).toMatchObject({ n: 8, title: 'Ending soon' });
+  });
+
+  it('names the stage after the street the driver actually chose', () => {
+    sim().restart();
+    sim().selectCurb('C');
+    sim().start();
+    run(30);
+    expect(stageOf(sim())).toMatchObject({ n: 6, title: 'Main St: park' });
+  });
+
+  it('each stage button lands on that stage', () => {
+    for (let n = 1; n <= 8; n++) {
+      sim().jumpTo(n);
+      expect(stageOf(sim()).n).toBe(n);
+    }
   });
 });
 
-describe('free explore', () => {
-  beforeEach(() => {
-    sim().restart();
-    sim().setExplore(true);
-  });
+describe('going off the prepared path', () => {
+  beforeEach(() => sim().restart());
 
   it('changing "Parked for" re-colors the streets and re-picks the street', () => {
     sim().changePlanned(3); // 2 hr 15 min

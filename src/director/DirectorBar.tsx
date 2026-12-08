@@ -1,13 +1,13 @@
-// Presenter controls. These sit outside the phone and are not part of the design
-// being evaluated.
+// Presenter shortcuts. These sit outside the phone and are not part of the design
+// being evaluated. Nothing here plays the trip: the driver's own taps do.
 
 import { useEffect } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { WED } from '../data/scenario';
 import { dayName, fmtTime } from '../rules/describe';
-import { at } from '../rules/engine';
-import { TOTAL_STEPS, useSim, type Camera } from '../store/sim';
-import { STEPS } from './story';
+import { ENDING_SOON_MINUTES, at } from '../rules/engine';
+import { TOTAL_STAGES, parkedStatus, useSim, type Camera } from '../store/sim';
+import { PREPARED, stageOf } from './story';
 
 const CAMERAS: { id: Camera; label: string; key: string }[] = [
   { id: 'overview', label: 'Overview', key: '1' },
@@ -18,40 +18,31 @@ const CAMERAS: { id: Camera; label: string; key: string }[] = [
 const SCRUB_MIN = at(WED, 12);
 const SCRUB_MAX = at(WED, 21);
 
-function Glyph({ d, label }: { d: string; label?: string }) {
+const RESTART = 'M12 5a7 7 0 1 1-6.6 4.7l2.1.7A4.8 4.8 0 1 0 12 7.2V10L7.5 6 12 2z';
+const SKIP = 'M4 5v14l8-7zM12 5v14l8-7z';
+
+function Glyph({ d }: { d: string }) {
   return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden={label ? undefined : true} role={label ? 'img' : undefined} aria-label={label}>
+    <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
       <path d={d} />
     </svg>
   );
 }
 
-const ICON = {
-  play: 'M7 4.5v15l13-7.5z',
-  pause: 'M6 4.5h4.5v15H6zM13.5 4.5H18v15h-4.5z',
-  prev: 'M6 5h2.5v14H6zM20 5v14L9.5 12z',
-  next: 'M15.5 5H18v14h-2.5zM4 5v14l10.5-7z',
-  restart: 'M12 5a7 7 0 1 1-6.6 4.7l2.1.7A4.8 4.8 0 1 0 12 7.2V10L7.5 6 12 2z',
-};
-
-/** Space, arrows and a few letters, so the presenter can drive while recording. */
+/** A few keys, so the presenter can set things up while the controls are hidden. */
 export function useDirectorKeys() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       const el = e.target as HTMLElement | null;
-      const typing = el && ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName);
-      const onButton = el && el.tagName === 'BUTTON';
+      if (el && ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName)) return;
       const s = useSim.getState();
-      if (e.key === ' ' && !onButton && !typing) {
-        e.preventDefault();
-        if (s.playing) s.pause();
-        else s.play();
-      } else if (e.key === 'ArrowRight' && !typing) s.jumpTo(Math.min(TOTAL_STEPS, s.step + 1));
-      else if (e.key === 'ArrowLeft' && !typing) s.jumpTo(Math.max(1, s.step - 1));
+      const stage = stageOf(s).n;
+      if (e.key === 'ArrowRight') s.jumpTo(Math.min(TOTAL_STAGES, stage + 1));
+      else if (e.key === 'ArrowLeft') s.jumpTo(Math.max(1, stage - 1));
       else if (e.key === 'r' || e.key === 'R') s.setRecording(!s.recording);
       else if (e.key === 'Escape' && s.recording) s.setRecording(false);
-      else if (e.key === 'e' || e.key === 'E') s.setExplore(s.mode !== 'explore');
+      else if (e.key === 'f' || e.key === 'F') s.skipAhead();
       else if (e.key === '0') s.restart();
       else {
         const cam = CAMERAS.find((c) => c.key === e.key);
@@ -63,84 +54,60 @@ export function useDirectorKeys() {
   }, []);
 }
 
-/** The one line that stays on screen while recording. */
+/** The one line that stays on screen while recording: the time and the stage of the trip. */
 export function Caption() {
-  const { step, mode, fast } = useSim(useShallow((s) => ({ step: s.step, mode: s.mode, fast: s.fast })));
+  const stage = useSim(useShallow(stageOf));
+  const fast = useSim((s) => s.fast);
   const minute = useSim((s) => Math.floor(s.clock + 1e-6));
-  const story = STEPS[step - 1];
   return (
     <div className="caption" role="status">
       <span className="caption-clock">
         {dayName(minute).slice(0, 3)} {fmtTime(minute)}
         {fast && <span className="caption-fast"> Fast-forward</span>}
       </span>
-      {mode === 'story' ? (
-        <>
-          <span className="caption-step">
-            Step {step} of {TOTAL_STEPS}
-          </span>
-          <span className="caption-text">{story.caption}</span>
-        </>
-      ) : (
-        <span className="caption-text">Free explore. Tap anything in the phone.</span>
-      )}
+      <span className="caption-step">{stage.title}</span>
+      <span className="caption-text">{stage.caption}</span>
     </div>
   );
 }
 
 export function DirectorBar({ wide }: { wide: boolean }) {
-  const { step, mode, playing, camera, moving, parkedAt, ended } = useSim(
-    useShallow((s) => ({
-      step: s.step,
-      mode: s.mode,
-      playing: s.playing,
-      camera: s.camera,
-      moving: !!s.motion || s.finding > 0,
-      parkedAt: s.parked?.at ?? null,
-      ended: s.ended,
-    })),
+  const stage = useSim(useShallow(stageOf));
+  const { camera, moving, parkedAt, canSkip } = useSim(
+    useShallow((s) => {
+      const p = parkedStatus(s);
+      return {
+        camera: s.camera,
+        moving: !!s.motion || s.finding > 0,
+        parkedAt: s.parked?.at ?? null,
+        canSkip: !!p && p.left !== null && p.left > ENDING_SOON_MINUTES && s.motion?.kind !== 'skip',
+      };
+    }),
   );
   const minute = useSim((s) => Math.floor(s.clock + 1e-6));
   const a = useSim.getState();
-  const story = mode === 'story';
 
   return (
-    <div className="director" role="toolbar" aria-label="Presenter controls">
-      <div className="dir-group">
-        <button type="button" className="dir-btn" onClick={a.restart} title="Restart (0)" aria-label="Restart the story">
-          <Glyph d={ICON.restart} />
-        </button>
-        <button type="button" className="dir-btn" onClick={() => a.jumpTo(Math.max(1, step - 1))} title="Previous step (left arrow)" aria-label="Previous step">
-          <Glyph d={ICON.prev} />
-        </button>
-        <button
-          type="button"
-          className="dir-btn dir-btn--play"
-          onClick={playing ? a.pause : a.play}
-          title="Play or pause (space)"
-          aria-label={playing ? 'Pause the story' : ended ? 'Play the story again' : 'Play the story'}
-        >
-          <Glyph d={playing ? ICON.pause : ICON.play} />
-        </button>
-        <button type="button" className="dir-btn" onClick={() => a.jumpTo(Math.min(TOTAL_STEPS, step + 1))} title="Next step (right arrow)" aria-label="Next step">
-          <Glyph d={ICON.next} />
-        </button>
-      </div>
+    <div className="director" role="toolbar" aria-label="Presenter shortcuts">
+      <button type="button" className="dir-toggle" onClick={a.restart} title="Start the trip over (0)">
+        <Glyph d={RESTART} /> Start over
+      </button>
 
-      <ol className="dir-steps" aria-label="Story steps">
-        {STEPS.map((st, i) => {
-          const current = story && step === i + 1;
+      <ol className="dir-steps" aria-label="Stages of the trip. Select one to jump there.">
+        {PREPARED.map((p, i) => {
+          const current = stage.n === i + 1;
           return (
-            <li key={st.title}>
+            <li key={p.title}>
               <button
                 type="button"
                 className={`dir-step${current ? ' dir-step--on' : ''}`}
                 onClick={() => a.jumpTo(i + 1)}
                 aria-current={current ? 'step' : undefined}
-                title={`${i + 1}. ${st.title}: ${st.caption}`}
+                aria-label={current ? `Stage ${i + 1}, ${stage.title}. You are here.` : `Jump to stage ${i + 1}: ${p.lands}`}
+                title={`Jump to ${i + 1}. ${p.title}: ${p.lands}`}
               >
                 <span className="dir-step-n">{i + 1}</span>
-                {current && <span className="dir-step-t">{st.title}</span>}
+                {current && <span className="dir-step-t">{stage.title}</span>}
               </button>
             </li>
           );
@@ -161,6 +128,15 @@ export function DirectorBar({ wide }: { wide: boolean }) {
           aria-valuetext={fmtTime(minute)}
         />
       </label>
+      <button
+        type="button"
+        className="dir-toggle"
+        onClick={a.skipAhead}
+        disabled={!canSkip}
+        title="After parking: run the clock forward to 30 minutes before the leave-by time (F)"
+      >
+        <Glyph d={SKIP} /> Skip ahead
+      </button>
 
       {wide && (
         <div className="dir-seg" role="group" aria-label="Camera">
@@ -179,15 +155,6 @@ export function DirectorBar({ wide }: { wide: boolean }) {
         </div>
       )}
 
-      <button
-        type="button"
-        className={`dir-toggle${!story ? ' dir-toggle--on' : ''}`}
-        aria-pressed={!story}
-        onClick={() => a.setExplore(story)}
-        title="Story off, every tap in the phone works on its own (E)"
-      >
-        Free explore
-      </button>
       <button
         type="button"
         className="dir-toggle"

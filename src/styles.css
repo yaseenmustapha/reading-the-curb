@@ -311,3 +311,18 @@ body {
 .scene-html .dash-phone {
   pointer-events: auto;
 }
+
+.dir-toggle:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.dir-toggle:disabled:hover {
+  background: #262d39;
+}
+.caption-step {
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: #eef1f5;
+  color: #12161d;
+  font-weight: 750;
+}

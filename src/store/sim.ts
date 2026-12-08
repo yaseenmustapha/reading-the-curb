@@ -4,7 +4,6 @@
 
 import { create } from 'zustand';
 import { CURBS, HOME, TRIP, curbById, curbName, type Curb, type Pt } from '../data/scenario';
-import { STEPS, type StoryActions } from '../director/story';
 import { fmtTime } from '../rules/describe';
 import { ENDING_SOON_MINUTES, evaluate, type Evaluation } from '../rules/engine';
 import { lerp, makePoly, poseAt, smoothstep, type Poly, type Pose } from '../sim/geometry';
@@ -25,7 +24,6 @@ export type Phase =
   | 'atCar';
 
 export type Camera = 'overview' | 'behind' | 'driver';
-export type Mode = 'story' | 'explore';
 
 type Ease = 'in' | 'out' | 'inout' | 'linear';
 
@@ -96,13 +94,6 @@ export interface Sim {
   parked: Parked | null;
   ui: Ui;
 
-  mode: Mode;
-  playing: boolean;
-  step: number;
-  beat: number;
-  wait: number;
-  storyDirty: boolean;
-  ended: boolean;
   camera: Camera;
   recording: boolean;
 }
@@ -126,16 +117,18 @@ export interface Actions {
   setPayApp(open: boolean): void;
   setParkedSheet(open: boolean): void;
   copyZone(zone: string): void;
-  // Director.
-  play(): void;
-  pause(): void;
-  jumpTo(step: number): void;
+  // Presenter shortcuts, outside the phone.
+  /** Put the prepared trip at the start of one of its stages. */
+  jumpTo(stage: number): void;
   restart(): void;
-  setExplore(on: boolean): void;
+  /** Run the clock forward to 30 minutes before the leave-by time. */
+  skipAhead(): void;
   setClock(t: number): void;
   setCamera(c: Camera): void;
   setRecording(on: boolean): void;
 }
+
+export const TOTAL_STAGES = 8;
 
 const HOME_POSE: Pose = { x: HOME.car[0], y: HOME.car[1], heading: 0 };
 
@@ -164,13 +157,6 @@ function fresh(): Sim {
     finding: 0,
     parked: null,
     ui: { details: null, payApp: false, parkedSheet: false, toast: null, toastLeft: 0 },
-    mode: 'story',
-    playing: false,
-    step: 1,
-    beat: 0,
-    wait: 0,
-    storyDirty: false,
-    ended: false,
     camera: 'behind',
     recording: false,
   };
@@ -506,73 +492,37 @@ function openDetails(d: Sim, id?: string) {
   d.ui = { ...d.ui, details: id ?? d.parked?.curb ?? d.selected, parkedSheet: false };
 }
 
-const storyApi = (d: Sim): StoryActions => ({
-  changePlanned: (delta) => changePlanned(d, delta),
-  openDetails: () => openDetails(d),
-  closeDetails: () => {
-    d.ui = { ...d.ui, details: null };
-  },
-  start: () => start(d),
-  noSpace: () => noSpace(d),
-  keepGoing: () => keepGoing(d),
-  confirmParked: () => confirmParked(d),
-  startWalk: () => startWalk(d),
-  skipToWarning: () => skipToWarning(d),
-});
-
-function jumpTo(d: Sim, step: number) {
-  const n = Math.max(1, Math.min(STEPS.length, Math.round(step)));
-  const keep = { camera: d.camera, recording: d.recording, playing: d.playing };
+/**
+ * Puts the prepared trip at the start of a stage, by making the same moves a
+ * driver would make to get there. Used for the stage buttons and `?step=N`.
+ *
+ *   1 plan   2 rule details   3 driving   4 at Oak St   5 passing Elm St
+ *   6 at Main St   7 parked   8 ending soon
+ */
+function jumpTo(d: Sim, stage: number) {
+  const n = Math.max(1, Math.min(TOTAL_STAGES, Math.round(stage)));
+  const keep = { camera: d.camera, recording: d.recording };
   Object.assign(d, fresh(), keep);
   replan(d);
-  const api = storyApi(d);
-  for (let k = 1; k <= n; k++) {
-    const s = STEPS[k - 1];
-    for (const beat of s.enter) if ('do' in beat) beat.do(api);
-    if (k < n) {
-      settle(d);
-      for (const beat of s.play) {
-        if ('do' in beat) beat.do(api);
-        else if ('idle' in beat) settle(d);
-      }
-      settle(d);
-    } else if (!s.enterMoving) settle(d);
-  }
-  d.step = n;
-}
-
-function runStory(d: Sim, dt: number) {
-  let budget = dt;
-  for (let guard = 0; guard < 40; guard++) {
-    const s = STEPS[d.step - 1];
-    if (d.beat >= s.play.length) {
-      if (d.step >= STEPS.length) {
-        d.playing = false;
-        d.ended = true;
-        return;
-      }
-      d.step += 1;
-      d.beat = 0;
-      d.wait = 0;
-      for (const beat of STEPS[d.step - 1].enter) if ('do' in beat) beat.do(storyApi(d));
-      continue;
-    }
-    const beat = s.play[d.beat];
-    if ('do' in beat) {
-      beat.do(storyApi(d));
-      d.beat += 1;
-    } else if ('wait' in beat) {
-      if (d.wait <= 0) d.wait = beat.wait;
-      d.wait -= budget;
-      budget = 0;
-      if (d.wait > 0) return;
-      d.wait = 0;
-      d.beat += 1;
-    } else {
-      if (d.motion || d.finding > 0) return;
-      d.beat += 1;
-    }
-  }
+  if (n === 2) openDetails(d);
+  if (n < 3) return;
+  start(d);
+  if (n === 3) return; // leave the drive running
+  settle(d);
+  if (n === 4) return;
+  noSpace(d);
+  settle(d);
+  if (n === 5) return;
+  keepGoing(d);
+  settle(d);
+  if (n === 6) return;
+  confirmParked(d);
+  settle(d);
+  if (n === 7) return;
+  startWalk(d);
+  settle(d);
+  skipToWarning(d);
+  settle(d);
 }
 
 // --- The store -------------------------------------------------------------
@@ -584,16 +534,6 @@ export const useSim = create<Sim & Actions>()((set, get) => {
     fn(d);
     set(d);
   };
-  /** An edit that comes from the driver tapping the phone: the story steps aside. */
-  const drive = (fn: (d: Sim) => void) =>
-    edit((d) => {
-      if (d.mode === 'story') {
-        d.mode = 'explore';
-        d.playing = false;
-        d.storyDirty = true;
-      }
-      fn(d);
-    });
 
   const initial = fresh();
   replan(initial);
@@ -603,15 +543,12 @@ export const useSim = create<Sim & Actions>()((set, get) => {
 
     tick(dt) {
       const s = get();
-      const running = s.mode === 'explore' || s.playing;
-      const busy = running && (s.motion || s.finding > 0 || s.playing);
-      if (!busy && s.ui.toastLeft <= 0) return;
+      if (!s.motion && s.finding <= 0 && s.ui.toastLeft <= 0) return;
       edit((d) => {
         if (d.ui.toastLeft > 0) {
           const left = d.ui.toastLeft - dt;
           d.ui = { ...d.ui, toastLeft: left, toast: left > 0 ? d.ui.toast : null };
         }
-        if (!running) return;
         if (d.finding > 0) {
           d.finding -= dt;
           if (d.finding <= 0) beginReroute(d);
@@ -620,35 +557,29 @@ export const useSim = create<Sim & Actions>()((set, get) => {
           applyMotion(d);
           if (d.motion && d.motion.elapsed >= d.motion.total) completeMotion(d);
         }
-        if (d.mode === 'story' && d.playing) runStory(d, dt);
       });
     },
 
-    changePlanned: (delta) => drive((d) => changePlanned(d, delta)),
+    changePlanned: (delta) => edit((d) => changePlanned(d, delta)),
     selectCurb: (id) =>
-      drive((d) => {
+      edit((d) => {
         if (d.phase !== 'plan') return;
         d.selected = id;
         d.autoSelect = false;
         d.note = null;
       }),
     pickBest: () =>
-      drive((d) => {
+      edit((d) => {
         d.autoSelect = true;
         replan(d);
       }),
-    start: () => drive(start),
-    noSpace: () => drive(noSpace),
-    keepGoing: () => drive(keepGoing),
-    confirmParked: () => drive(confirmParked),
-    startWalk: () => drive(startWalk),
-    walkToCar: () => drive(walkToCar),
-    endTrip: () =>
-      drive((d) => {
-        const keep = { camera: d.camera, recording: d.recording, mode: d.mode, storyDirty: true, step: d.step };
-        Object.assign(d, fresh(), keep);
-        replan(d);
-      }),
+    start: () => edit(start),
+    noSpace: () => edit(noSpace),
+    keepGoing: () => edit(keepGoing),
+    confirmParked: () => edit(confirmParked),
+    startWalk: () => edit(startWalk),
+    walkToCar: () => edit(walkToCar),
+    endTrip: () => edit((d) => jumpTo(d, 1)),
 
     openDetails: (id) => edit((d) => openDetails(d, id)),
     closeDetails: () => edit((d) => void (d.ui = { ...d.ui, details: null })),
@@ -664,47 +595,12 @@ export const useSim = create<Sim & Actions>()((set, get) => {
       edit((d) => void (d.ui = { ...d.ui, toast: `Zone ${zone} copied`, toastLeft: 2.4 }));
     },
 
-    play: () =>
-      edit((d) => {
-        if (d.ended) jumpTo(d, 1);
-        else if (d.mode === 'explore' && d.storyDirty) jumpTo(d, d.step);
-        d.mode = 'story';
-        d.storyDirty = false;
-        d.ended = false;
-        d.playing = true;
-      }),
-    pause: () => edit((d) => void (d.playing = false)),
-    jumpTo: (step) =>
-      edit((d) => {
-        jumpTo(d, step);
-        d.mode = 'story';
-        d.storyDirty = false;
-        d.ended = false;
-      }),
-    restart: () =>
-      edit((d) => {
-        d.playing = false;
-        jumpTo(d, 1);
-        d.mode = 'story';
-        d.storyDirty = false;
-        d.ended = false;
-      }),
-    setExplore: (on) =>
-      edit((d) => {
-        d.mode = on ? 'explore' : 'story';
-        d.playing = false;
-        if (!on && d.storyDirty) {
-          jumpTo(d, d.step);
-          d.storyDirty = false;
-        }
-      }),
+    jumpTo: (stage) => edit((d) => jumpTo(d, stage)),
+    restart: () => edit((d) => jumpTo(d, 1)),
+    skipAhead: () => edit(skipToWarning),
     setClock: (t) =>
       edit((d) => {
         if (d.motion || d.finding > 0) return;
-        if (d.mode === 'story') {
-          d.playing = false;
-          d.storyDirty = true;
-        }
         d.clock = Math.round(t);
         replan(d);
       }),
@@ -712,5 +608,3 @@ export const useSim = create<Sim & Actions>()((set, get) => {
     setRecording: (recording) => set({ recording }),
   };
 });
-
-export const TOTAL_STEPS = STEPS.length;

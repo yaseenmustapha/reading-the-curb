@@ -123,3 +123,79 @@ export function skyTexture(): CanvasTexture {
   cache.set('sky', tex);
   return tex;
 }
+
+/** A map pin for the overview camera, showing who it marks. */
+export function pinTexture(kind: 'car' | 'walker', color: string): CanvasTexture {
+  const key = `pin|${kind}|${color}`;
+  const hit = cache.get(key);
+  if (hit) return hit;
+  const W = 192;
+  const H = 248;
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const g = canvas.getContext('2d')!;
+  const cx = W / 2;
+  const cy = 88;
+  const r = 74;
+  // Teardrop: a circle with a point at the bottom, where the marked thing is.
+  g.beginPath();
+  g.moveTo(cx, H - 8);
+  g.bezierCurveTo(cx - 20, H - 70, cx - r, cy + 58, cx - r, cy);
+  g.arc(cx, cy, r, Math.PI, 0);
+  g.bezierCurveTo(cx + r, cy + 58, cx + 20, H - 70, cx, H - 8);
+  g.closePath();
+  g.fillStyle = color;
+  g.fill();
+  g.lineWidth = 10;
+  g.strokeStyle = '#ffffff';
+  g.lineJoin = 'round';
+  g.stroke();
+
+  g.fillStyle = '#ffffff';
+  g.strokeStyle = '#ffffff';
+  g.lineCap = 'round';
+  if (kind === 'car') {
+    g.beginPath();
+    g.roundRect(cx - 46, cy - 4, 92, 34, 10);
+    g.fill();
+    g.beginPath();
+    g.moveTo(cx - 32, cy - 2);
+    g.lineTo(cx - 22, cy - 30);
+    g.lineTo(cx + 22, cy - 30);
+    g.lineTo(cx + 32, cy - 2);
+    g.closePath();
+    g.fill();
+    g.fillStyle = color;
+    for (const x of [cx - 26, cx + 26]) {
+      g.beginPath();
+      g.arc(x, cy + 30, 11, 0, Math.PI * 2);
+      g.fill();
+    }
+    g.fillStyle = '#ffffff';
+    for (const x of [cx - 26, cx + 26]) {
+      g.beginPath();
+      g.arc(x, cy + 30, 6, 0, Math.PI * 2);
+      g.fill();
+    }
+  } else {
+    g.beginPath();
+    g.arc(cx, cy - 34, 13, 0, Math.PI * 2);
+    g.fill();
+    g.lineWidth = 15;
+    g.beginPath();
+    g.moveTo(cx, cy - 14);
+    g.lineTo(cx, cy + 14);
+    g.moveTo(cx, cy + 14);
+    g.lineTo(cx - 16, cy + 44);
+    g.moveTo(cx, cy + 14);
+    g.lineTo(cx + 16, cy + 44);
+    g.moveTo(cx - 22, cy + 6);
+    g.lineTo(cx, cy - 8);
+    g.lineTo(cx + 22, cy + 6);
+    g.stroke();
+  }
+  const tex = finish(canvas);
+  cache.set(key, tex);
+  return tex;
+}

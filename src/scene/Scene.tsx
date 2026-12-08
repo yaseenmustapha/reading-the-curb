@@ -6,7 +6,7 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { createRef, memo, useLayoutEffect, useMemo, useRef } from 'react';
 import {
   BoxGeometry, Color, ConeGeometry, CylinderGeometry, DirectionalLight, Fog, Group, InstancedMesh, Matrix4,
-  Object3D, PerspectiveCamera, Quaternion, Vector3, type BufferGeometry,
+  Mesh, Object3D, PerspectiveCamera, Quaternion, Vector3, type BufferGeometry,
 } from 'three';
 import { DESTINATION, LANDMARKS, ROAD_HALF, STREETS, WED } from '../data/scenario';
 import { PhoneApp } from '../phone/PhoneApp';
@@ -17,7 +17,7 @@ import {
   T, allSignPosts, buildings, crowns, ground, houses, markings, meters, parkedBoxes, parkedWheels, roofs,
   trunks, vehicle, type Item, type SignPost, type V3,
 } from './layout';
-import { PLATE_W, labelTexture, plateHeight, plateTexture, skyTexture } from './textures';
+import { PLATE_W, labelTexture, pinTexture, plateHeight, plateTexture, skyTexture } from './textures';
 
 // --- Instanced helpers -----------------------------------------------------
 
@@ -128,17 +128,21 @@ function ShopSigns() {
 }
 
 const SignPostMesh = memo(function SignPostMesh({ post }: { post: SignPost }) {
-  let y = 4.5;
+  const GAP = 0.08;
+  const stack = post.plates.reduce((sum, plate) => sum + plateHeight(plate) + GAP, 0);
+  // Keep the lowest plate clear of the sidewalk, however many signs the pole carries.
+  const top = Math.max(4.5, 1.7 + stack);
+  let y = top;
   return (
     <group position={post.p} rotation={[0, post.yaw, 0]}>
-      <mesh position={[0, 2.3, -0.06]} castShadow>
-        <boxGeometry args={[0.11, 4.6, 0.11]} />
+      <mesh position={[0, (top + 0.1) / 2, -0.06]} castShadow>
+        <boxGeometry args={[0.11, top + 0.1, 0.11]} />
         <meshStandardMaterial color="#77808c" />
       </mesh>
       {post.plates.map((plate, i) => {
         const h = plateHeight(plate);
         const cy = y - h / 2;
-        y -= h + 0.08;
+        y -= h + GAP;
         return (
           <group key={i} position={[0, cy, 0]}>
             <mesh castShadow>
@@ -274,6 +278,23 @@ function Walker() {
   );
 }
 
+// --- Overview markers ------------------------------------------------------
+
+const PIN_BLUE = '#1b5fd9';
+const PIN_DARK = '#1b2330';
+// Pins keep the same size on screen however far the overview camera is.
+const PIN_SCALE: V3 = [0.062, 0.08, 1];
+const PIN_SCALE_SMALL: V3 = [0.045, 0.058, 1];
+
+function Pin({ kind, color, small = false }: { kind: 'car' | 'walker'; color: string; small?: boolean }) {
+  const tex = useMemo(() => pinTexture(kind, color), [kind, color]);
+  return (
+    <sprite scale={small ? PIN_SCALE_SMALL : PIN_SCALE} center={[0.5, 0]} renderOrder={small ? 20 : 21}>
+      <spriteMaterial map={tex} sizeAttenuation={false} depthTest={false} depthWrite={false} toneMapped={false} fog={false} transparent />
+    </sprite>
+  );
+}
+
 // --- Actors, camera and light ----------------------------------------------
 
 const DOWNTOWN = new Vector3(52, 0, -52);
@@ -286,6 +307,9 @@ const SUN_LATE = new Color('#ffb56b');
 function Actors() {
   const carRef = useRef<Group>(null);
   const walkerRef = useRef<Group>(null);
+  const carPinRef = useRef<Group>(null);
+  const walkerPinRef = useRef<Group>(null);
+  const ringRef = useRef<Mesh>(null);
   const sunRef = useRef<DirectionalLight>(null);
   const sunTarget = useMemo(() => new Object3D(), []);
   const camera = useThree((s) => s.camera) as PerspectiveCamera;
@@ -305,6 +329,7 @@ function Actors() {
     lastMode: '',
     shadowSpan: 0,
     walkTime: 0,
+    pulse: 0,
   });
 
   useLayoutEffect(() => {
@@ -344,8 +369,32 @@ function Actors() {
       }
     }
 
-    // Camera
+    // Overview markers: a pin above whoever is moving, and a ring on the ground under them.
     const mode = s.camera;
+    const overview = mode === 'overview';
+    const carPin = carPinRef.current;
+    const walkerPin = walkerPinRef.current;
+    const ring = ringRef.current;
+    if (carPin) {
+      carPin.visible = overview;
+      carPin.position.set(car.x, 2.4, -car.y);
+    }
+    if (walkerPin) {
+      walkerPin.visible = overview && !!walker;
+      if (walker) walkerPin.position.set(walker.x, 2.6, -walker.y);
+    }
+    if (ring) {
+      const on = walker ?? car;
+      ring.visible = overview;
+      st.pulse += dt;
+      const beat = REDUCED_MOTION ? 1 : 1 + 0.16 * Math.sin(st.pulse * 3.2);
+      // The home overview is much closer than the downtown one, so the ring is smaller there.
+      const size = (on.y > -150 ? 1 : 0.42) * beat;
+      ring.position.set(on.x, 0.5, -on.y);
+      ring.scale.set(size, size, size);
+    }
+
+    // Camera
     const focus = walker ?? car;
     const heading = walker ? st.walkHeading : st.carHeading;
     const fx = focus.x;
@@ -464,6 +513,18 @@ function Actors() {
       <group ref={walkerRef} visible={false}>
         <Walker />
       </group>
+
+      {/* Markers for the overview camera. The car's pin steps back once the driver is on foot. */}
+      <group ref={carPinRef} visible={false}>
+        <Pin kind="car" color={onFoot ? PIN_DARK : PIN_BLUE} small={onFoot} />
+      </group>
+      <group ref={walkerPinRef} visible={false}>
+        <Pin kind="walker" color={PIN_BLUE} />
+      </group>
+      <mesh ref={ringRef} rotation={[-Math.PI / 2, 0, 0]} visible={false} renderOrder={19}>
+        <ringGeometry args={[6.2, 8, 40]} />
+        <meshBasicMaterial color={PIN_BLUE} transparent opacity={0.9} depthTest={false} depthWrite={false} toneMapped={false} fog={false} />
+      </mesh>
     </>
   );
 }

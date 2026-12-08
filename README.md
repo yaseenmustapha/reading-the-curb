@@ -131,6 +131,14 @@ For the paper, these are the places the build departs from or adds to the brief.
   "Parked for" by itself; street-name signs and parking meters in the scene.
 - **Signs**: meter payment is not printed on the sign plates (the meters stand at the curb),
   and pay by phone gets its own plate with the zone.
+- **Oak St and Main St (west side) carry more posted rules than the brief's table**, to show
+  how much the app boils down. Oak St adds street cleaning (Tuesday and Friday, 8 to 10 AM)
+  and a farmers market closure (Saturday, 6 AM to 2 PM). Main St, west side adds street
+  cleaning (Monday and Thursday, 11:30 AM to 1 PM) and commercial vehicles only (weekdays,
+  6 to 9 AM). None of them applies during the scripted trip, so every time in the story and
+  every case in the brief's test table is unchanged.
+- **Overview camera markers**: a pin above the car or the driver on foot, a ring on the ground
+  under them, and a smaller pin over the parked car once the driver is walking.
 - **Dashboard phone**: it is the live app (real HTML placed in the scene) in the driver's
   view. From the other cameras it is too small to read and is drawn as a blank screen.
 - Nothing in sections 4 or 5 of the brief was cut.

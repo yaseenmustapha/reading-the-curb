@@ -29,7 +29,13 @@ interface Cam {
 const reducedMotion = () =>
   typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
-/** Eases the map toward its target view so changes of screen do not jump. */
+const sameCam = (a: Cam, b: Cam) => a.cx === b.cx && a.cy === b.cy && a.s === b.s && a.ax === b.ax && a.ay === b.ay;
+
+/**
+ * Eases the map toward its target view, so it follows the car and changes of
+ * screen do not jump. One loop runs for the life of the map: it must not restart
+ * when the target moves, or it would never get to run while the car is driving.
+ */
 function useSmoothCam(target: Cam): Cam {
   const [cam, setCam] = useState(target);
   const camRef = useRef(target);
@@ -37,40 +43,36 @@ function useSmoothCam(target: Cam): Cam {
   targetRef.current = target;
 
   useEffect(() => {
-    const c = camRef.current;
-    const far = Math.hypot(c.cx - target.cx, c.cy - target.cy) * target.s > 1400;
-    if (reducedMotion() || far) {
-      camRef.current = target;
-      setCam(target);
-      return;
-    }
     let raf = 0;
     let last = performance.now();
     const loop = (time: number) => {
       const dt = Math.min(0.05, (time - last) / 1000);
       last = time;
-      const k = 1 - Math.exp(-dt * 9);
       const from = camRef.current;
       const to = targetRef.current;
-      const next: Cam = {
-        cx: lerp(from.cx, to.cx, k),
-        cy: lerp(from.cy, to.cy, k),
-        s: lerp(from.s, to.s, k),
-        ax: lerp(from.ax, to.ax, k),
-        ay: lerp(from.ay, to.ay, k),
-      };
-      const close =
-        Math.abs(next.cx - to.cx) * to.s < 0.4 &&
-        Math.abs(next.cy - to.cy) * to.s < 0.4 &&
-        Math.abs(next.s - to.s) < 0.004 &&
-        Math.abs(next.ay - to.ay) < 0.4;
-      camRef.current = close ? to : next;
-      setCam(camRef.current);
-      if (!close) raf = requestAnimationFrame(loop);
+      if (!sameCam(from, to)) {
+        const far = Math.hypot(from.cx - to.cx, from.cy - to.cy) * to.s > 1400;
+        const k = 1 - Math.exp(-dt * 12);
+        const next: Cam = {
+          cx: lerp(from.cx, to.cx, k),
+          cy: lerp(from.cy, to.cy, k),
+          s: lerp(from.s, to.s, k),
+          ax: lerp(from.ax, to.ax, k),
+          ay: lerp(from.ay, to.ay, k),
+        };
+        const close =
+          Math.abs(next.cx - to.cx) * to.s < 0.4 &&
+          Math.abs(next.cy - to.cy) * to.s < 0.4 &&
+          Math.abs(next.s - to.s) < 0.004 &&
+          Math.abs(next.ay - to.ay) < 0.4;
+        camRef.current = far || close || reducedMotion() ? to : next;
+        setCam(camRef.current);
+      }
+      raf = requestAnimationFrame(loop);
     };
     raf = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(raf);
-  }, [target.cx, target.cy, target.s, target.ax, target.ay]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, []);
 
   return cam;
 }

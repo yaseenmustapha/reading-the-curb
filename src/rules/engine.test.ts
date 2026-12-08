@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { curbById, FRI, THU, TRIP, WED } from '../data/scenario';
+import { curbById, FRI, SAT, THU, TRIP, WED } from '../data/scenario';
 import { at, evaluate, isEndingSoon, leaveBy, statusAt, streetState, timeLeft } from './engine';
-import { explain } from './describe';
+import { explain, signPlates } from './describe';
 
 const PLANNED = TRIP.plannedDefault; // 1 hr 30 min
 const wed = (h: number, m = 0) => at(WED, h, m);
@@ -124,6 +124,48 @@ describe('plain-language explanations', () => {
     );
     expect(explain(curbById('B'), evaluate(curbById('B'), wed(16, 36), PLANNED))).toBe(
       'You can park here until 5:00 PM. After that it is a no-standing zone until 7 PM, so the car would be towed.',
+    );
+  });
+});
+
+describe('extra posted signs on Oak St and Main St', () => {
+  it('do not change any answer in the scripted trip', () => {
+    expect(evaluate(curbById('A'), wed(16, 37), PLANNED).leaveBy.time).toBe(wed(18, 37));
+    expect(evaluate(curbById('C'), wed(16, 43), PLANNED).leaveBy.time).toBe(wed(18, 43));
+  });
+
+  it('Oak St has three signs and Main St, west side has four', () => {
+    expect(signPlates(curbById('A')).map((p) => p.lines[0])).toEqual(['NO PARKING', '2 HOUR PARKING', 'NO PARKING']);
+    expect(signPlates(curbById('C')).map((p) => p.lines[0])).toEqual([
+      'NO PARKING', '2 HOUR PARKING', 'COMMERCIAL', 'PAY BY PHONE',
+    ]);
+  });
+
+  it('A on Saturday at 10:00 AM: no parking until 2:00 PM for the farmers market', () => {
+    const e = evaluate(curbById('A'), at(SAT, 10, 0), PLANNED);
+    expect(e.state).toBe('no-parking');
+    expect(e.status.until).toBe(at(SAT, 14, 0));
+  });
+
+  it('A on Friday at 7:00 AM: short stay, street cleaning starts at 8:00 AM', () => {
+    const e = evaluate(curbById('A'), at(FRI, 7, 0), PLANNED);
+    expect(e.state).toBe('short-stay');
+    expect(e.leaveBy.time).toBe(at(FRI, 8, 0));
+  });
+
+  it('C on Wednesday at 8:00 AM: commercial vehicles only until 9:00 AM', () => {
+    const e = evaluate(curbById('C'), wed(8, 0), PLANNED);
+    expect(e.state).toBe('no-parking');
+    expect(e.status.rule?.kind).toBe('commercial');
+    expect(e.status.until).toBe(wed(9, 0));
+  });
+
+  it('C on Thursday at 10:30 AM: short stay, street cleaning starts at 11:30 AM', () => {
+    const e = evaluate(curbById('C'), at(THU, 10, 30), PLANNED);
+    expect(e.state).toBe('short-stay');
+    expect(e.leaveBy.time).toBe(at(THU, 11, 30));
+    expect(explain(curbById('C'), e)).toBe(
+      'You can park here until 11:30 AM. After that there is no parking until 1 PM for street cleaning.',
     );
   });
 });

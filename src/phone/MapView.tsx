@@ -3,7 +3,7 @@
 import { memo, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import {
-  BLOCKS, CREEK, CURBS, DESTINATION, EXTENT, HOME, HOME_Y, LANDMARKS, ROAD_HALF, STREETS,
+  BLOCKS, CREEK, CURBS, DESTINATION, EXTENT, HOME, HOME_Y, LANDMARKS, PARK_LANE, ROAD_HALF, STREETS,
   curbName, type Curb, type Pt,
 } from '../data/scenario';
 import { STATE_WORD } from '../rules/describe';
@@ -246,6 +246,58 @@ const DASH: Record<StreetState, number[] | null> = {
   'no-parking': [2.5, 4.5],
 };
 
+/** From the middle of the parking lane out to the curb itself. */
+const TO_CURB = ROAD_HALF - PARK_LANE;
+
+/**
+ * The strip that marks a curb, as an SVG path. Its long outer edge lies flat on
+ * the curb. Only the two corners on the road side are rounded, so the shape
+ * itself shows which side of the street it belongs to.
+ *
+ * `thick` and `dash` are in screen pixels. A dashed strip is cut into whole
+ * pieces, so both ends always finish on a full piece with its rounded corner.
+ */
+function stripPath(curb: Curb, s: number, thick: number, dash: number[] | null): string {
+  const [x0, y0] = curb.p0;
+  const [x1, y1] = curb.p1;
+  const len = Math.hypot(x1 - x0, y1 - y0);
+  const dir: Pt = [(x1 - x0) / len, (y1 - y0) / len];
+  const out: Pt = [dir[1], -dir[0]]; // toward the sidewalk
+  const t = thick / s;
+  /** A point `u` meters along the curb and `v` meters in from it toward the road. */
+  const pt = (u: number, v: number) => {
+    const off = TO_CURB - v;
+    return `${(x0 + dir[0] * u + out[0] * off).toFixed(2)} ${Y(y0 + dir[1] * u + out[1] * off).toFixed(2)}`;
+  };
+
+  const pieces: [number, number][] = [];
+  if (!dash) pieces.push([0, len]);
+  else {
+    const gap = dash[1] / s;
+    const count = Math.max(1, Math.round((len + gap) / (dash[0] / s + gap)));
+    const period = (len + gap) / count;
+    for (let i = 0; i < count; i++) pieces.push([i * period, i * period + period - gap]);
+  }
+
+  return pieces
+    .map(([u0, u1], i) => {
+      // About half the strip's thickness: clearly rounded, but still boxy.
+      const r = Math.min(t * 0.5, (u1 - u0) / 2);
+      const r0 = i === 0 ? r : 0;
+      const r1 = i === pieces.length - 1 ? r : 0;
+      return [
+        `M ${pt(u0, 0)}`,
+        `L ${pt(u1, 0)}`,
+        `L ${pt(u1, t - r1)}`,
+        `Q ${pt(u1, t)} ${pt(u1 - r1, t)}`,
+        `L ${pt(u0 + r0, t)}`,
+        `Q ${pt(u0, t)} ${pt(u0, t - r0)}`,
+        'Z',
+      ].join(' ');
+    })
+    .join(' ');
+}
+
 interface CurbMarkProps {
   curb: Curb;
   state: StreetState;
@@ -264,9 +316,10 @@ const CurbMark = memo(function CurbMark({ curb, state, s, selected, dimmed, badg
   const len = Math.hypot(x1 - x0, y1 - y0);
   const dir: Pt = [(x1 - x0) / len, (y1 - y0) / len];
   const out: Pt = [dir[1], -dir[0]]; // toward the sidewalk
-  const badgeAt: Pt = [x0 + (x1 - x0) * badgeT + (out[0] * 13) / s, y0 + (y1 - y0) * badgeT + (out[1] * 13) / s];
-  const dash = DASH[state];
-  const width = (selected ? 8 : 6) / s;
+  // The symbol sits on the sidewalk side, just clear of the strip.
+  const badgeOff = TO_CURB + 13 / s;
+  const badgeAt: Pt = [x0 + (x1 - x0) * badgeT + out[0] * badgeOff, y0 + (y1 - y0) * badgeT + out[1] * badgeOff];
+  const strip = stripPath(curb, s, selected ? 9 : 7, DASH[state]);
   const label = `${curbName(curb)}: ${STATE_WORD[state]}`;
   const interactive = !!onSelect;
   const onKey = (e: KeyboardEvent) => {
@@ -286,19 +339,14 @@ const CurbMark = memo(function CurbMark({ curb, state, s, selected, dimmed, badg
       onClick={interactive ? () => onSelect(curb.id) : undefined}
       onKeyDown={interactive ? onKey : undefined}
     >
-      {selected && (
-        <line x1={x0} y1={Y(y0)} x2={x1} y2={Y(y1)} stroke="#1b2330" strokeWidth={width + 5 / s} strokeLinecap="round" />
-      )}
-      <line x1={x0} y1={Y(y0)} x2={x1} y2={Y(y1)} stroke="#ffffff" strokeWidth={width + 2.4 / s} strokeLinecap="round" />
-      <line
-        x1={x0}
-        y1={Y(y0)}
-        x2={x1}
-        y2={Y(y1)}
-        stroke={color.fill}
-        strokeWidth={width}
-        strokeLinecap={dash ? 'butt' : 'round'}
-        strokeDasharray={dash ? dash.map((d) => d / s).join(' ') : undefined}
+      {/* The outline is painted under the fill, so it only shows outside the strip. */}
+      <path
+        d={strip}
+        fill={color.fill}
+        stroke={selected ? '#1b2330' : '#ffffff'}
+        strokeWidth={(selected ? 4.4 : 2.4) / s}
+        strokeLinejoin="miter"
+        paintOrder="stroke"
       />
       <g transform={`translate(${badgeAt[0]} ${Y(badgeAt[1])}) scale(${(selected ? 1.25 : 1) / s})`}>
         <circle r={12.5} fill="#ffffff" />

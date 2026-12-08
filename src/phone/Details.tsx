@@ -1,0 +1,224 @@
+// P3: rule details. One tap from the summary.
+
+import { LINKS, NODES, TRIP, curbById, curbName, type Curb } from '../data/scenario';
+import { explain, signPlates } from '../rules/describe';
+import type { StreetState } from '../rules/engine';
+import { evalCurb, useSim } from '../store/sim';
+import { CheckIcon, ChevronLeft, CopyIcon, OpenIcon, STATE_COLOR } from './icons';
+import { StatusChip, TimePill } from './parts';
+
+const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+/** The street that crosses at a node, if there is one. */
+function crossStreet(node: string, street: string): string | null {
+  const hit = LINKS.find(([a, b, name]) => (a === node || b === node) && name !== street);
+  return hit ? hit[2] : null;
+}
+
+/** A small picture of the block: which side is covered, and between which streets. */
+function BlockDiagram({ curb, state }: { curb: Curb; state: StreetState }) {
+  const color = STATE_COLOR[state].fill;
+  const [a, b] = curb.edge;
+  const vertical = NODES[a][0] === NODES[b][0];
+  // Order the two ends south to north, or west to east, to match the map.
+  const axis = vertical ? 1 : 0;
+  const [lo, hi] = NODES[a][axis] < NODES[b][axis] ? [a, b] : [b, a];
+  const loName = crossStreet(lo, curb.street);
+  const hiName = crossStreet(hi, curb.street);
+  const W = 318;
+  const H = 168;
+  const road = 34;
+  const cross = 26;
+  const label = { fontSize: 11.5, fontWeight: 600, fill: '#5b6676' } as const;
+  const far = curb.side === 'east' || curb.side === 'north';
+  const opposite = { east: 'west', west: 'east', north: 'south', south: 'north' }[curb.side];
+
+  if (vertical) {
+    const cx = W / 2;
+    const top = 24;
+    const bottom = H - 24;
+    const edgeX = far ? cx + road / 2 : cx - road / 2;
+    return (
+      <svg className="ph-diagram" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${capital(curb.side)} side of ${curb.street}, ${curb.stretch}`}>
+        <rect width={W} height={H} rx={12} fill="#eef0f3" />
+        <rect x={cx - road / 2} y={0} width={road} height={H} fill="#ffffff" />
+        {hiName && <rect x={0} y={top - cross / 2} width={W} height={cross} fill="#ffffff" />}
+        {loName && <rect x={0} y={bottom - cross / 2} width={W} height={cross} fill="#ffffff" />}
+        {hiName && <text x={14} y={top + 4} {...label}>{hiName}</text>}
+        {loName && <text x={14} y={bottom + 4} {...label}>{loName}</text>}
+        <text x={cx} y={H / 2} {...label} textAnchor="middle" transform={`rotate(-90 ${cx} ${H / 2})`} dominantBaseline="central">
+          {curb.street}
+        </text>
+        <line
+          x1={edgeX}
+          x2={edgeX}
+          y1={hiName ? top + cross / 2 + 5 : 8}
+          y2={loName ? bottom - cross / 2 - 5 : H - 8}
+          stroke={color}
+          strokeWidth={8}
+          strokeLinecap="round"
+        />
+        <text x={far ? edgeX + 14 : edgeX - 14} y={H / 2 - 2} fontSize={14} fontWeight={800} fill="#1b2330" textAnchor={far ? 'start' : 'end'}>
+          {capital(curb.side)} side
+        </text>
+        <text x={far ? edgeX + 14 : edgeX - 14} y={H / 2 + 15} fontSize={11.5} fontWeight={600} fill="#5b6676" textAnchor={far ? 'start' : 'end'}>
+          This rule
+        </text>
+        <text x={far ? cx - road / 2 - 14 : cx + road / 2 + 14} y={H / 2 + 4} fontSize={11.5} fontWeight={600} fill="#8a93a1" textAnchor={far ? 'end' : 'start'}>
+          {capital(opposite)} side
+        </text>
+        <NorthMark x={W - 22} y={H / 2} />
+      </svg>
+    );
+  }
+
+  const cy = H / 2;
+  const left = 46;
+  const right = W - 46;
+  const edgeY = far ? cy - road / 2 : cy + road / 2;
+  return (
+    <svg className="ph-diagram" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${capital(curb.side)} side of ${curb.street}, ${curb.stretch}`}>
+      <rect width={W} height={H} rx={12} fill="#eef0f3" />
+      <rect x={0} y={cy - road / 2} width={W} height={road} fill="#ffffff" />
+      {loName && <rect x={left - cross / 2} y={0} width={cross} height={H} fill="#ffffff" />}
+      {hiName && <rect x={right - cross / 2} y={0} width={cross} height={H} fill="#ffffff" />}
+      {loName && (
+        <text x={left} y={H - 30} {...label} textAnchor="middle" dominantBaseline="central" transform={`rotate(-90 ${left} ${H - 30})`}>
+          {loName}
+        </text>
+      )}
+      {hiName && (
+        <text x={right} y={H - 30} {...label} textAnchor="middle" dominantBaseline="central" transform={`rotate(-90 ${right} ${H - 30})`}>
+          {hiName}
+        </text>
+      )}
+      <text x={W / 2} y={cy + 4} {...label} textAnchor="middle">
+        {curb.street}
+      </text>
+      <line
+        x1={loName ? left + cross / 2 + 5 : 8}
+        x2={hiName ? right - cross / 2 - 5 : W - 8}
+        y1={edgeY}
+        y2={edgeY}
+        stroke={color}
+        strokeWidth={8}
+        strokeLinecap="round"
+      />
+      <text x={W / 2} y={far ? edgeY - 26 : edgeY + 24} fontSize={14} fontWeight={800} fill="#1b2330" textAnchor="middle">
+        {capital(curb.side)} side
+      </text>
+      <text x={W / 2} y={far ? edgeY - 11 : edgeY + 39} fontSize={11.5} fontWeight={600} fill="#5b6676" textAnchor="middle">
+        This rule
+      </text>
+      <text x={W / 2} y={far ? cy + road / 2 + 20 : cy - road / 2 - 12} fontSize={11.5} fontWeight={600} fill="#8a93a1" textAnchor="middle">
+        {capital(opposite)} side
+      </text>
+      <NorthMark x={W - 16} y={22} />
+    </svg>
+  );
+}
+
+function NorthMark({ x, y }: { x: number; y: number }) {
+  return (
+    <g transform={`translate(${x} ${y})`} aria-hidden="true" fill="#5b6676">
+      <path d="M0 -12l4.5 8h-9z" />
+      <text y={9} fontSize={10.5} fontWeight={700} textAnchor="middle">
+        N
+      </text>
+    </g>
+  );
+}
+
+const TONE = {
+  red: '#c93636',
+  green: '#177a43',
+  blue: '#1b4fa8',
+} as const;
+
+/** The stack of static signs on the pole, so the driver can check the source. */
+export function PostedSigns({ curb }: { curb: Curb }) {
+  return (
+    <div className="ph-signs" role="img" aria-label={`Posted signs: ${signPlates(curb).map((p) => p.lines.join(' ')).join('. ')}`}>
+      <div className="ph-signs-pole" aria-hidden="true" />
+      {signPlates(curb).map((plate, i) => (
+        <div key={i} className="ph-sign" style={{ borderColor: TONE[plate.tone], color: TONE[plate.tone] }}>
+          {plate.lines.map((l, j) => (
+            <div key={j}>{l}</div>
+          ))}
+          {plate.tone !== 'blue' && <div className="ph-sign-arrow" aria-hidden="true">⟷</div>}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function Details({ curbId, showPill }: { curbId: string; showPill: boolean }) {
+  const curb = curbById(curbId);
+  const e = useSim((s) => evalCurb(s, curb));
+  const closeDetails = useSim((s) => s.closeDetails);
+  const copyZone = useSim((s) => s.copyZone);
+  const setPayApp = useSim((s) => s.setPayApp);
+  const canPark = e.state !== 'no-parking';
+
+  return (
+    <div className="ph-details" role="dialog" aria-label={`Rule details for ${curbName(curb)}`}>
+      {showPill && (
+        <div className="ph-details-pill">
+          <TimePill compact />
+        </div>
+      )}
+      <header className="ph-details-head">
+        <button type="button" className="ph-back" onClick={closeDetails} aria-label="Back">
+          <ChevronLeft size={22} />
+        </button>
+        <div>
+          <div className="ph-eyebrow">Rule details</div>
+          <h2 className="ph-street">{curbName(curb)}</h2>
+        </div>
+      </header>
+
+      <div className="ph-details-body">
+        <StatusChip state={e.state} small />
+        <p className="ph-plain">{explain(curb, e)}</p>
+        <p className="ph-updated">
+          <CheckIcon size={15} />
+          <span>
+            Rules updated {TRIP.rulesUpdated}. Source: {TRIP.rulesSource}.
+          </span>
+        </p>
+
+        <h3 className="ph-h3">Where it applies</h3>
+        <BlockDiagram curb={curb} state={e.state} />
+        <p className="ph-caption">
+          {capital(curb.side)} side, {curb.stretch}
+        </p>
+
+        {canPark && curb.pay && (
+          <>
+            <h3 className="ph-h3">How to pay</h3>
+            {curb.pay === 'meter' && <p className="ph-body">Pay at the meter beside your space.</p>}
+            {curb.pay === 'free' && <p className="ph-body">Free. There is nothing to pay.</p>}
+            {curb.pay === 'phone' && curb.zone && (
+              <>
+                <p className="ph-body">
+                  Pay by phone, zone <strong className="ph-zone">{curb.zone}</strong>
+                </p>
+                <div className="ph-pay-actions">
+                  <button type="button" className="ph-mini" onClick={() => copyZone(curb.zone!)}>
+                    <CopyIcon size={16} /> Copy zone
+                  </button>
+                  <button type="button" className="ph-mini" onClick={() => setPayApp(true)}>
+                    <OpenIcon size={16} /> Open parking app
+                  </button>
+                </div>
+              </>
+            )}
+          </>
+        )}
+
+        <h3 className="ph-h3">Posted signs</h3>
+        <PostedSigns curb={curb} />
+      </div>
+    </div>
+  );
+}

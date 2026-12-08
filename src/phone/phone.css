@@ -656,11 +656,14 @@
   box-shadow: 0 0 0 1.5px #d5dae2;
 }
 .ph-details-head {
+  position: relative;
+  z-index: 1;
   display: flex;
   gap: 10px;
   align-items: center;
   padding: 6px 14px 10px;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid #bcc5d2;
+  box-shadow: 0 2px 8px rgba(27, 35, 48, 0.1);
 }
 .ph-back {
   width: 40px;
@@ -678,26 +681,49 @@
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 12px 12px 44px;
-  background: #eef0f3;
+  gap: 12px;
+  padding: 14px 12px 44px;
+  background: #d5dbe5;
 }
-/* Each part of the rule details sits on its own card. */
+/* Each part of the rule details sits on its own card, clearly lifted off the page. */
 .ph-dcard {
   flex: none;
   background: #fff;
+  border: 1px solid #bcc5d2;
   border-radius: 16px;
   padding: 14px;
-  box-shadow: 0 1px 2px rgba(27, 35, 48, 0.1);
+  box-shadow: 0 1px 2px rgba(27, 35, 48, 0.12), 0 6px 14px rgba(27, 35, 48, 0.1);
+}
+/* The answer card carries the state's color on its edge, next to the status word. */
+.ph-dcard--answer {
+  border-left-width: 6px;
+  border-left-style: solid;
 }
 .ph-dcard .ph-h3 {
-  margin: 0 0 10px !important;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0 0 11px !important;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+  font-size: 15.5px;
+  color: var(--ink);
+}
+.ph-h3-icon {
+  width: 28px;
+  height: 28px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  background: #e3ecfc;
+  color: var(--blue);
 }
 .ph-dcard .ph-body {
   margin-top: 0 !important;
 }
 .ph-signs-bed {
-  background: #eef0f3;
+  background: #e6eaf0;
   border-radius: 12px;
   padding: 14px 0 0;
 }

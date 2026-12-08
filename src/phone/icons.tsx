@@ -180,3 +180,9 @@ export const PinIcon = (p: IconProps) => (
     <circle cx={12} cy={10} r={2.2} />
   </Svg>
 );
+export const SignIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <rect x={5} y={3} width={14} height={10} rx={2} />
+    <path d="M12 13v8M9 8h6" />
+  </Svg>
+);

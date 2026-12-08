@@ -4,7 +4,9 @@ import { LINKS, NODES, TRIP, curbById, curbName, type Curb } from '../data/scena
 import { explain, signPlates } from '../rules/describe';
 import type { StreetState } from '../rules/engine';
 import { evalCurb, parkedStatus, useSim } from '../store/sim';
-import { CheckIcon, ChevronLeft, CopyIcon, OpenIcon, STATE_COLOR } from './icons';
+import {
+  CheckIcon, ChevronLeft, CopyIcon, MeterIcon, OpenIcon, PhonePayIcon, PinIcon, SignIcon, STATE_COLOR,
+} from './icons';
 import { StatusChip, TimePill } from './parts';
 
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -40,7 +42,7 @@ function BlockDiagram({ curb, state }: { curb: Curb; state: StreetState }) {
     const edgeX = far ? cx + road / 2 : cx - road / 2;
     return (
       <svg className="ph-diagram" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${capital(curb.side)} side of ${curb.street}, ${curb.stretch}`}>
-        <rect width={W} height={H} rx={12} fill="#eef0f3" />
+        <rect width={W} height={H} rx={12} fill="#e6eaf0" />
         <rect x={cx - road / 2} y={0} width={road} height={H} fill="#ffffff" />
         {hiName && <rect x={0} y={top - cross / 2} width={W} height={cross} fill="#ffffff" />}
         {loName && <rect x={0} y={bottom - cross / 2} width={W} height={cross} fill="#ffffff" />}
@@ -78,7 +80,7 @@ function BlockDiagram({ curb, state }: { curb: Curb; state: StreetState }) {
   const edgeY = far ? cy - road / 2 : cy + road / 2;
   return (
     <svg className="ph-diagram" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${capital(curb.side)} side of ${curb.street}, ${curb.stretch}`}>
-      <rect width={W} height={H} rx={12} fill="#eef0f3" />
+      <rect width={W} height={H} rx={12} fill="#e6eaf0" />
       <rect x={0} y={cy - road / 2} width={W} height={road} fill="#ffffff" />
       {loName && <rect x={left - cross / 2} y={0} width={cross} height={H} fill="#ffffff" />}
       {hiName && <rect x={right - cross / 2} y={0} width={cross} height={H} fill="#ffffff" />}
@@ -183,7 +185,11 @@ export function Details({ curbId }: { curbId: string }) {
       </header>
 
       <div className="ph-details-body">
-        <section className="ph-dcard" aria-label="What the rules mean for you">
+        <section
+          className="ph-dcard ph-dcard--answer"
+          aria-label="What the rules mean for you"
+          style={{ borderLeftColor: STATE_COLOR[e.state].fill }}
+        >
           <StatusChip state={e.state} small />
           <p className="ph-plain">{explain(curb, e)}</p>
           <p className="ph-updated">
@@ -195,7 +201,10 @@ export function Details({ curbId }: { curbId: string }) {
         </section>
 
         <section className="ph-dcard">
-          <h3 className="ph-h3">Where it applies</h3>
+          <h3 className="ph-h3">
+            <span className="ph-h3-icon"><PinIcon size={17} /></span>
+            Where it applies
+          </h3>
           <BlockDiagram curb={curb} state={e.state} />
           <p className="ph-caption">
             {capital(curb.side)} side, {curb.stretch}
@@ -204,7 +213,10 @@ export function Details({ curbId }: { curbId: string }) {
 
         {canPark && curb.pay && (
           <section className="ph-dcard">
-            <h3 className="ph-h3">How to pay</h3>
+            <h3 className="ph-h3">
+            <span className="ph-h3-icon">{curb.pay === 'phone' ? <PhonePayIcon size={17} /> : <MeterIcon size={17} />}</span>
+            How to pay
+          </h3>
             {curb.pay === 'meter' && <p className="ph-body">Pay at the meter beside your space.</p>}
             {curb.pay === 'free' && <p className="ph-body">Free. There is nothing to pay.</p>}
             {curb.pay === 'phone' && curb.zone && (
@@ -226,7 +238,10 @@ export function Details({ curbId }: { curbId: string }) {
         )}
 
         <section className="ph-dcard">
-          <h3 className="ph-h3">Posted signs</h3>
+          <h3 className="ph-h3">
+            <span className="ph-h3-icon"><SignIcon size={17} /></span>
+            Posted signs
+          </h3>
           <div className="ph-signs-bed">
             <PostedSigns curb={curb} />
           </div>

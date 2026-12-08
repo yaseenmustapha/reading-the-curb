@@ -3,7 +3,7 @@
 import { LINKS, NODES, TRIP, curbById, curbName, type Curb } from '../data/scenario';
 import { explain, signPlates } from '../rules/describe';
 import type { StreetState } from '../rules/engine';
-import { evalCurb, useSim } from '../store/sim';
+import { evalCurb, parkedStatus, useSim } from '../store/sim';
 import { CheckIcon, ChevronLeft, CopyIcon, OpenIcon, STATE_COLOR } from './icons';
 import { StatusChip, TimePill } from './parts';
 
@@ -152,8 +152,13 @@ export function PostedSigns({ curb }: { curb: Curb }) {
   );
 }
 
-export function Details({ curbId, showPill }: { curbId: string; showPill: boolean }) {
+export function Details({ curbId }: { curbId: string }) {
   const curb = curbById(curbId);
+  // The page stays about the rule. The time left only appears here once it is a warning.
+  const warn = useSim((s) => {
+    const p = parkedStatus(s);
+    return !!p && (p.soon || p.over);
+  });
   const e = useSim((s) => evalCurb(s, curb));
   const closeDetails = useSim((s) => s.closeDetails);
   const copyZone = useSim((s) => s.copyZone);
@@ -162,7 +167,7 @@ export function Details({ curbId, showPill }: { curbId: string; showPill: boolea
 
   return (
     <div className="ph-details" role="dialog" aria-label={`Rule details for ${curbName(curb)}`}>
-      {showPill && (
+      {warn && (
         <div className="ph-details-pill">
           <TimePill compact />
         </div>
@@ -178,23 +183,27 @@ export function Details({ curbId, showPill }: { curbId: string; showPill: boolea
       </header>
 
       <div className="ph-details-body">
-        <StatusChip state={e.state} small />
-        <p className="ph-plain">{explain(curb, e)}</p>
-        <p className="ph-updated">
-          <CheckIcon size={15} />
-          <span>
-            Rules updated {TRIP.rulesUpdated}. Source: {TRIP.rulesSource}.
-          </span>
-        </p>
+        <section className="ph-dcard" aria-label="What the rules mean for you">
+          <StatusChip state={e.state} small />
+          <p className="ph-plain">{explain(curb, e)}</p>
+          <p className="ph-updated">
+            <CheckIcon size={15} />
+            <span>
+              Rules updated {TRIP.rulesUpdated}. Source: {TRIP.rulesSource}.
+            </span>
+          </p>
+        </section>
 
-        <h3 className="ph-h3">Where it applies</h3>
-        <BlockDiagram curb={curb} state={e.state} />
-        <p className="ph-caption">
-          {capital(curb.side)} side, {curb.stretch}
-        </p>
+        <section className="ph-dcard">
+          <h3 className="ph-h3">Where it applies</h3>
+          <BlockDiagram curb={curb} state={e.state} />
+          <p className="ph-caption">
+            {capital(curb.side)} side, {curb.stretch}
+          </p>
+        </section>
 
         {canPark && curb.pay && (
-          <>
+          <section className="ph-dcard">
             <h3 className="ph-h3">How to pay</h3>
             {curb.pay === 'meter' && <p className="ph-body">Pay at the meter beside your space.</p>}
             {curb.pay === 'free' && <p className="ph-body">Free. There is nothing to pay.</p>}
@@ -213,11 +222,15 @@ export function Details({ curbId, showPill }: { curbId: string; showPill: boolea
                 </div>
               </>
             )}
-          </>
+          </section>
         )}
 
-        <h3 className="ph-h3">Posted signs</h3>
-        <PostedSigns curb={curb} />
+        <section className="ph-dcard">
+          <h3 className="ph-h3">Posted signs</h3>
+          <div className="ph-signs-bed">
+            <PostedSigns curb={curb} />
+          </div>
+        </section>
       </div>
     </div>
   );

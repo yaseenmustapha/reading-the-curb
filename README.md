@@ -78,7 +78,7 @@ Below 1100 px wide, only the phone and the director bar are shown.
 | R3 | Status, "Leave by", time left | Any street summary: steps 1, 4, 5, 6 |
 | R4 | Plain explanation, side and stretch, how to pay | Step 2, and "Rule details" at step 6 for pay by phone, "Copy zone", "Open parking app" |
 | R5 | The driver confirms parking | Step 6: "I've parked here". Arriving alone starts nothing (covered by a test) |
-| R6 | Time left stays on screen, warning at 30 minutes | Step 7 (pill on every screen), step 8 (warning with symbol and words) |
+| R6 | Time left stays on screen, warning at 30 minutes | Step 7 (pill while walking and at the destination), step 8 (warning with symbol and words) |
 | R7 | Every color has a word or symbol | Map symbols (P, clock, barred P), line patterns, status chips with words |
 | R8 | "Rules updated" and source | Top of Rule details: "Rules updated today, 6:00 AM. Source: city sign records (sample data)." |
 | A1 | Planned parking time | Step 1: "Parked for" re-colors the streets and re-picks the street |
@@ -120,6 +120,11 @@ For the paper, these are the places the build departs from or adds to the brief.
   word that R7 asks for.
 - **"Rules updated" is at the top of Rule details**, under the explanation, so it is visible
   without scrolling.
+- **Rule details is the one screen after parking without the time-left pill**, to keep the
+  page about the rule. In the last 30 minutes the warning still appears there. This narrows
+  R6's "every screen after parking".
+- **Rule details puts each section on its own card** (the answer, where it applies, how to
+  pay, posted signs).
 - **A street where parking is not allowed** shows the reason in place of "Leave by"
   ("No standing until 7:00 PM"), and its button becomes "Pick a street for me".
 - **Sub-line wording**: "2 hr from arrival" when planning, "2 hr left" at the curb and after parking.

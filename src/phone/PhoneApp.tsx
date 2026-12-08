@@ -564,7 +564,7 @@ export function PhoneApp() {
       {phase === 'atCar' && <AtCarSheet />}
       {parkedSheet && onFoot && <ParkedSheet overlay />}
 
-      {details && <Details curbId={details} showPill={hasParked} />}
+      {details && <Details curbId={details} />}
       {payApp && <PayAppSheet />}
       {toast && (
         <div className="ph-toast" role="status">

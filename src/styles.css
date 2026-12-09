@@ -266,13 +266,6 @@ body {
   white-space: nowrap;
   flex: none;
 }
-.dir-rec-dot {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: #ff6b6b;
-}
-
 /* Scene overlays */
 .scene-badge {
   position: absolute;

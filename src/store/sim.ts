@@ -95,7 +95,6 @@ export interface Sim {
   ui: Ui;
 
   camera: Camera;
-  recording: boolean;
 }
 
 export interface Actions {
@@ -125,7 +124,6 @@ export interface Actions {
   skipAhead(): void;
   setClock(t: number): void;
   setCamera(c: Camera): void;
-  setRecording(on: boolean): void;
 }
 
 export const TOTAL_STAGES = 8;
@@ -158,7 +156,6 @@ function fresh(): Sim {
     parked: null,
     ui: { details: null, payApp: false, parkedSheet: false, toast: null, toastLeft: 0 },
     camera: 'behind',
-    recording: false,
   };
 }
 
@@ -501,7 +498,7 @@ function openDetails(d: Sim, id?: string) {
  */
 function jumpTo(d: Sim, stage: number) {
   const n = Math.max(1, Math.min(TOTAL_STAGES, Math.round(stage)));
-  const keep = { camera: d.camera, recording: d.recording };
+  const keep = { camera: d.camera };
   Object.assign(d, fresh(), keep);
   replan(d);
   if (n === 2) openDetails(d);
@@ -605,6 +602,5 @@ export const useSim = create<Sim & Actions>()((set, get) => {
         replan(d);
       }),
     setCamera: (camera) => set({ camera }),
-    setRecording: (recording) => set({ recording }),
   };
 });

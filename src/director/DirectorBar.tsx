@@ -29,7 +29,7 @@ function Glyph({ d }: { d: string }) {
   );
 }
 
-/** A few keys, so the presenter can set things up while the controls are hidden. */
+/** A few keys, so the presenter can set things up without reaching for the bar. */
 export function useDirectorKeys() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -40,8 +40,6 @@ export function useDirectorKeys() {
       const stage = stageOf(s).n;
       if (e.key === 'ArrowRight') s.jumpTo(Math.min(TOTAL_STAGES, stage + 1));
       else if (e.key === 'ArrowLeft') s.jumpTo(Math.max(1, stage - 1));
-      else if (e.key === 'r' || e.key === 'R') s.setRecording(!s.recording);
-      else if (e.key === 'Escape' && s.recording) s.setRecording(false);
       else if (e.key === 'f' || e.key === 'F') s.skipAhead();
       else if (e.key === '0') s.restart();
       else {
@@ -54,7 +52,7 @@ export function useDirectorKeys() {
   }, []);
 }
 
-/** The one line that stays on screen while recording: the time and the stage of the trip. */
+/** The line above the bar: the time and the stage of the trip. */
 export function Caption() {
   const stage = useSim(useShallow(stageOf));
   const fast = useSim((s) => s.fast);
@@ -154,15 +152,6 @@ export function DirectorBar({ wide }: { wide: boolean }) {
           ))}
         </div>
       )}
-
-      <button
-        type="button"
-        className="dir-toggle"
-        onClick={() => a.setRecording(true)}
-        title="Hide these controls for recording. Press R or Esc to bring them back."
-      >
-        <span className="dir-rec-dot" aria-hidden="true" /> Recording view
-      </button>
     </div>
   );
 }

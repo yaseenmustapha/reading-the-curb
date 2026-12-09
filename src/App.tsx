@@ -67,10 +67,9 @@ function PhoneFrame({ children }: { children: ReactNode }) {
 export function App() {
   useTicker();
   useDirectorKeys();
-  const recording = useSim((s) => s.recording);
   const wide = useWide('(min-width: 1100px)');
   return (
-    <div className={`app${recording ? ' app--rec' : ''}`}>
+    <div className="app">
       <main className="stage">
         {wide && (
           <div className="scene-wrap">
@@ -87,7 +86,7 @@ export function App() {
         </aside>
       </main>
       <Caption />
-      {!recording && <DirectorBar wide={wide} />}
+      <DirectorBar wide={wide} />
     </div>
   );
 }

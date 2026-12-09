@@ -42,7 +42,6 @@ which stage of the trip you are in and offers shortcuts for presenting and re-ta
 | Time slider | | Changes the clock and re-evaluates every street |
 | Skip ahead | F | After parking: runs the clock forward to 30 minutes before the leave-by time |
 | Camera | 1, 2, 3 | Overview, behind the car, driver's view (dashboard phone in frame) |
-| Recording view | R (Esc to leave) | Hides the bar, keeps the line with the time and the stage |
 
 URL parameters, for repeatable screenshots and re-takes:
 
@@ -50,7 +49,6 @@ URL parameters, for repeatable screenshots and re-takes:
 |---|---|---|
 | `step` | `?step=5` | Open the prepared trip at a stage (1 to 8) |
 | `cam` | `?cam=driver` | `overview`, `behind` or `driver` |
-| `rec` | `?rec=1` | Start in recording view |
 
 Below 1100 px wide, only the phone and the bar are shown.
 
@@ -139,6 +137,9 @@ For the paper, these are the places the build departs from or adds to the brief.
   that point. "Skip ahead" replaces the story's jump to 6:13 PM. So the brief's check that
   "the story plays start to finish" is now "the prepared path can be tapped through start to
   finish", which a test covers.
+- **There is no recording toggle.** The brief asked for one that hides the bar while
+  recording. It was removed along with the playback: the bar is always visible, so crop it
+  out when recording if it should not appear.
 - **Extras beyond the brief**: "Walk to my car" leads to a walk back and "End trip"; a
   "Time is up" state once the leave-by time passes; street-name signs and parking meters in
   the scene.
